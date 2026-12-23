@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
-  "id": "lulynx.ui_theme.lora_rescripts_ui",
-  "name": "LoRA ReScripts UI",
-  "version": "2.0.0",
+  "id": "lulynx.ui_theme.lulynx_rescripts_ui",
+  "name": "lulynx-trainer-ui",
+  "version": "2.1.0",
   "description": "Legacy training UI with classic layout and proven workflows",
   "author": "Lulynx",
   "license": "PolyForm-Noncommercial-1.0.0",

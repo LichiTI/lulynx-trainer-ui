@@ -73,7 +73,17 @@ export function createConfigFormRenderer({ state, canUseBuiltinPicker, isFieldVi
   }
 
   function resolveFieldOptions(field) {
-    const options = field.options || [];
+    const options = typeof field.options === 'function' ? field.options(state.config) : field.options || [];
+    const visibility = {optimizer_type:'optimizers', lr_scheduler:'schedulers'}[field.key];
+    if (visibility) {
+      try {
+        const saved = JSON.parse(localStorage.getItem('sd-rescripts:visible-'+visibility));
+        if (Array.isArray(saved) && saved.length) {
+          const filtered = options.filter(o=>saved.includes(o?.value ?? o));
+          if (filtered.length) return filtered;
+        }
+      } catch { /* Invalid browser preference: use the full model list. */ }
+    }
     if (field.attentionBackendOptions) {
       return makeAttentionOptions(options, state.executionProfiles || [], { ...(state.config || {}), runtime: state.runtime });
     }
@@ -180,6 +190,17 @@ export function createConfigFormRenderer({ state, canUseBuiltinPicker, isFieldVi
       `;
     };
 
+    if (['csvMultiSelect', 'multiSelect', 'ordered_multiselect'].includes(field.type) && resolveFieldOptions(field).length) {
+      const selected = Array.isArray(value) ? value : String(value || '').split(',').filter(Boolean);
+      const options = resolveFieldOptions(field);
+      const items = new Map(options.map(o => [String(o.value ?? o), o.label ?? o.value ?? o]));
+      const keys = [...new Set([...selected.map(String), ...items.keys()])];
+      const expression = `Array.from(this.closest('.ws-multi').querySelectorAll('input:checked'), el=>el.value)`;
+      return `<div class="config-group${modCls}${disabledCls}" data-field-key="${field.key}">
+        ${renderHeader()}${renderFieldDescription(field, state.lang)}${renderConflictHint(conflictWith)}
+        <div class="ws-multi">${keys.map(key=>`<label><input type="checkbox" value="${escapeHtml(key)}" ${selected.map(String).includes(key) ? 'checked' : ''}${disabledAttr}
+          onchange="updateConfigValue(${fieldKeyArg}, ${expression}${Array.isArray(defaultValue) ? '' : `.join(',')`})">${escapeHtml(items.get(key) ?? key)}</label>`).join('')}</div></div>`;
+    }
     if (field.type === 'boolean') {
       // 紧凑布尔卡：标题行内嵌开关（参数名 ? ··· [开关]），简介整行小字置于下方。
       // 控件形态跟设置项走：方框点选式（默认）或滑动开关式。
@@ -472,7 +493,7 @@ export function createConfigFormRenderer({ state, canUseBuiltinPicker, isFieldVi
     const contentWithHelpers = clusterHtml + content
       + (showGhostReplayHelper ? renderGhostReplayHelperCard() : '')
       + (section.id === 'weight-composer' ? renderWeightComposerPreview() : '')
-      + (section.id === 'training-intent-profile' ? renderTrainingIntentProfilePreview() : '');
+      + (section.hasIntent || section.id === 'training-intent-profile' ? renderTrainingIntentProfilePreview() : '');
     if (section.id === 'weight-composer') scheduleWeightComposerPreview(state.config || {}, api);
 
     // 瀑布流紧凑双排：长分段占满整行，其余分段左右两列排列
@@ -481,24 +502,15 @@ export function createConfigFormRenderer({ state, canUseBuiltinPicker, isFieldVi
       ? ' waterfall-wide-section'
       : '';
 
-    if (section.id === 'data-aug-settings' || section.id === 'noise-settings' || section.id === 'validation-settings') {
-      const panelClass = section.id === 'noise-settings'
-        ? 'noise-settings-panel'
-        : section.id === 'validation-settings'
-          ? 'validation-settings-panel'
-          : 'data-aug-panel';
-      const summaryClass = section.id === 'noise-settings'
-        ? 'noise-settings-summary'
-        : section.id === 'validation-settings'
-          ? 'validation-settings-summary'
-          : 'data-aug-summary';
+    const panelClass = ({'data-aug-settings':'data-aug-panel','noise-settings':'noise-settings-panel','validation-settings':'validation-settings-panel'})[section.id] || '';
+    const summaryClass = panelClass.replace('-panel','-summary');
       const summaryDesc = section.id === 'data-aug-settings'
         ? '方法老旧不推荐使用'
         : section.id === 'noise-settings'
           ? '改善lora明暗度'
           : '';
       return `
-        <details class="form-section collapsible-panel ${panelClass}${waterfallWideClass}" id="${escapeHtml(section.id)}">
+        <details ${section.closed ? '' : 'open'} class="form-section collapsible-panel config-panel ${panelClass}${waterfallWideClass}" id="${escapeHtml(section.id)}">
           <summary class="section-header collapsible-summary ${summaryClass}">
             <span class="collapsible-summary-main">
               <span class="collapsible-title">${escapeHtml(sectionTitle)}</span>
@@ -513,18 +525,6 @@ export function createConfigFormRenderer({ state, canUseBuiltinPicker, isFieldVi
           <div class="section-content">${contentWithHelpers}</div>
         </details>
       `;
-    }
-
-    return `
-      <section class="form-section${waterfallWideClass}" id="${escapeHtml(section.id)}">
-        <header class="section-header">
-          <h3>${escapeHtml(sectionTitle)}</h3>
-          <span class="section-meta">${realFieldCount} ${state.lang === 'en' ? 'fields' : '项参数'}</span>
-        </header>
-        <div class="section-summary">${escapeHtml(sectionDescription)}</div>
-        <div class="section-content">${contentWithHelpers}</div>
-      </section>
-    `;
   }
 
   const weightComposerActions = createWeightComposerActions({

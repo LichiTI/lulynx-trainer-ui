@@ -44,7 +44,17 @@ export function createThemeActions({ state, t, renderView }) {
     root.classList.toggle('vertical-tabs', state.verticalTabs);
 
     applyAccentColor();
-
+    const styleButton = $('#style-toggle');
+    if (styleButton) styleButton.title = `切换风格 · 当前：${({classic:'经典',brutalist:'粗野',joy:'活泼',glass:'玻璃'})[styleTheme]}`;
+    if ($('#ui-theme-select')) $('#ui-theme-select').value = styleTheme;
+    if ($('#theme-select')) $('#theme-select').value = mainTheme;
+    const swatches = $('.accent-swatches');
+    if (swatches) {
+      swatches.style.opacity = mainTheme === 'clay' ? '0.45' : '';
+      swatches.style.pointerEvents = mainTheme === 'clay' ? 'none' : '';
+      swatches.closest('.settings-row').classList.toggle('is-disabled',mainTheme === 'clay');
+      swatches.closest('.settings-row').querySelector('p').textContent = mainTheme === 'clay' ? '薰衣草使用固定配色。' : '调整按钮、链接和进度条的主色。';
+    }
     const moonIcon = $('.moon-icon');
     const sunIcon = $('.sun-icon');
     const clayIcon = $('.clay-icon');
@@ -195,5 +205,5 @@ export function createThemeActions({ state, t, renderView }) {
   }
   _startGlassRippleTimer();
 
-  return { applyLanguage, setLanguage, applyTheme, setColorTheme, toggleTheme, toggleStyleTheme, setAccentColor, initLauncherThemeSync };
+  return { applyLanguage, setLanguage, applyTheme, setColorTheme, toggleTheme, setStyleTheme, toggleStyleTheme, setAccentColor, initLauncherThemeSync };
 }

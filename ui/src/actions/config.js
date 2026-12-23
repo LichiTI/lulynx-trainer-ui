@@ -54,7 +54,7 @@ updateJSONPreview,
     }
 
     for (const [key, value] of Object.entries(patch)) {
-      const field = getFieldDefinition(key);
+      const field = getFieldDefinition(key, state.activeTrainingType);
       if (!field) {
         continue;
       }
@@ -66,7 +66,7 @@ updateJSONPreview,
   function refreshFieldHighlights() {
     document.querySelectorAll('.config-group[data-field-key]').forEach((el) => {
       const key = el.dataset.fieldKey;
-      const field = getFieldDefinition(key);
+      const field = getFieldDefinition(key, state.activeTrainingType);
       if (!field) return;
       const value = state.config[key];
       const defaultValue = field.defaultValue ?? '';
@@ -103,9 +103,31 @@ updateJSONPreview,
     if (key) explicitFieldSet().add(key);
   }
 
+  // A numerical input must survive intermediate values (empty, minus, decimals).
+  // Commit the draft immediately but defer dependent layout changes until blur.
+  const pendingInputs = new WeakSet();
+  function refreshDependentFields(key) {
+    const selector = `[data-field-key="${CSS.escape(key)}"]`;
+    const anchor = document.querySelector(selector);
+    const scroll = anchor?.closest('.content-area');
+    const top = anchor?.getBoundingClientRect().top;
+    const focused = document.activeElement;
+    const focusKey = focused?.closest('[data-field-key]')?.dataset.fieldKey;
+    const scrollTop = scroll?.scrollTop;
+    renderView('config');
+    if (scroll) {
+      const replacement = document.querySelector(selector);
+      scroll.scrollTop = replacement ? scroll.scrollTop + replacement.getBoundingClientRect().top - top : scrollTop;
+    }
+    if (focusKey && !focused.isConnected && focused.matches('input,select,textarea')) {
+      const next = document.querySelector(`[data-field-key="${CSS.escape(focusKey)}"] ${focused.localName}`);
+      next?.focus({preventScroll:true});
+    }
+  }
+
   async function updateConfigValue(key, rawValue, options = {}) {
     if (options.explicit !== false) markExplicitField(key);
-    const field = getFieldDefinition(key);
+    const field = getFieldDefinition(key, state.activeTrainingType);
     const normalizedValue = normalizeDraftValue(field, rawValue);
     const previousValue = state.config[key];
     if (String(previousValue ?? '') !== String(normalizedValue ?? '')) {
@@ -136,8 +158,22 @@ updateJSONPreview,
     }
 
     if (CONDITIONAL_KEYS.has(key) && state.activeModule === 'config') {
+      const active = document.activeElement;
+      if (active?.matches('input[type=number]') && active.closest('[data-field-key]')?.dataset.fieldKey === key) {
+        syncConfigState();
+        if (!pendingInputs.has(active)) {
+          pendingInputs.add(active);
+          active.addEventListener('blur', () => {
+            pendingInputs.delete(active);
+            setTimeout(() => {
+              if (active.isConnected && state.activeModule === 'config' && document.activeElement !== active) refreshDependentFields(key);
+            }, 0);
+          }, {once:true});
+        }
+        return;
+      }
       saveDraft();
-      renderView('config');
+      refreshDependentFields(key);
       return;
     }
     syncConfigState();
@@ -157,7 +193,7 @@ updateJSONPreview,
   }
 
   function resetFieldValue(key) {
-    const field = getFieldDefinition(key);
+    const field = getFieldDefinition(key, state.activeTrainingType);
     if (!field) return;
     state.activeFieldMenu = null;
     updateConfigValue(key, field.defaultValue ?? '');
@@ -171,10 +207,27 @@ updateJSONPreview,
     const previousValue = state.fieldUndo[key];
     delete state.fieldUndo[key];
     state.activeFieldMenu = null;
-    const field = getFieldDefinition(key);
+    const field = getFieldDefinition(key, state.activeTrainingType);
     state.config[key] = normalizeDraftValue(field, previousValue);
     syncConfigState();
     if (state.activeModule === 'config') renderView('config');
+  }
+
+  function applyModelPaths(paths) {
+    const entries = Object.entries(paths).filter(([key, path]) =>
+      typeof path === 'string' && path.trim() && getFieldDefinition(key, state.activeTrainingType));
+    if (!entries.length) return 0;
+    for (const [key, path] of entries) {
+      if (state.config[key] !== path) state.fieldUndo[key] = state.config[key];
+      markExplicitField(key);
+    }
+    mergeConfigPatch(Object.fromEntries(entries));
+    state.hasLocalDraft = true;
+    resetTransientState();
+    saveDraft();
+    if (state.activeModule === 'config') renderView('config');
+    else updateJSONPreview();
+    return entries.filter(([key, path]) => state.config[key] === path).length;
   }
 
   function _doApplyPreset(index) {
@@ -182,7 +235,7 @@ updateJSONPreview,
     if (!preset) return;
     mergeConfigPatch(preset);
     for (const key of Object.keys(preset)) {
-      if (getFieldDefinition(key)) markExplicitField(key);
+      if (getFieldDefinition(key, state.activeTrainingType)) markExplicitField(key);
     }
     state.hasLocalDraft = true;
     resetTransientState();
@@ -205,6 +258,7 @@ updateJSONPreview,
     isTruthyConfigFlag,
     enforceLycorisDoraSafety,
     mergeConfigPatch,
+    applyModelPaths,
     refreshFieldHighlights,
     syncConfigState,
     getPresetLabel,

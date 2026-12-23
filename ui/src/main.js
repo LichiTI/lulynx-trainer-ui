@@ -79,8 +79,8 @@ import { bindWindowActions } from './utils/windowActions.js';
 import { installGlobalErrorReporter } from './utils/errorReporter.js';
 import { reportWebuiError } from './utils/errorReporter.js';
 
-import { createAboutRenderer, renderGuide, renderLogs, refreshTensorBoardStatus, refreshWebuiErrorLogs, startTensorBoardFromLogs, stopTensorBoardFromLogs, createBuiltinPickerRenderer, createStatusDeckRenderer, createNavigatorRenderer, createSettingsRenderer, createConfigFormRenderer, createConfigPageRenderer, createPreflightRenderer, createSamplesRenderer, createWizardRenderer, createPluginsRenderer, createToolsRenderer, createDatasetRenderer, createSysMonitorRenderer, createTrainingRenderer, createExperimentalTrainingRenderer, createConfigShellRenderer, createAppViewRenderer, renderTurboCore, turboCoreProbeStatus, turboCoreCopyFlags } from './renderers/index.js';
-import { createThemeActions, createTrainTabsActions, createJsonPanelActions, createFieldMenuActions, createTaskHistoryActions, createSearchActions, createPickerActions, createLayoutActions, createConfigActions, createSampleActions, createWizardActions, createPluginsActions, createToolsActions, createNavActions, createRuntimeActions, createTerminateActions, createSavedConfigsActions, createTrainingActions, createTrainingMetadataActions, createTrainingChromeActions, createPreviewGroupsActions, createExperimentalTrainingActions, createDeveloperModeChromeActions } from './actions/index.js';
+import { createAboutRenderer, renderGuide, renderLogs, refreshTensorBoardStatus, refreshWebuiErrorLogs, startTensorBoardFromLogs, stopTensorBoardFromLogs, createBuiltinPickerRenderer, createStatusDeckRenderer, createNavigatorRenderer, createSettingsRenderer, createConfigFormRenderer, createConfigPageRenderer, createPreflightRenderer, createSamplesRenderer, createPluginsRenderer, createToolsRenderer, createDatasetRenderer, createSysMonitorRenderer, createTrainingRenderer, createExperimentalTrainingRenderer, createConfigShellRenderer, createAppViewRenderer, renderTurboCore, turboCoreProbeStatus, turboCoreCopyFlags } from './renderers/index.js';
+import { createThemeActions, createTrainTabsActions, createJsonPanelActions, createFieldMenuActions, createTaskHistoryActions, createSearchActions, createPickerActions, createLayoutActions, createConfigActions, createSampleActions, createPluginsActions, createToolsActions, createNavActions, createRuntimeActions, createTerminateActions, createSavedConfigsActions, createTrainingActions, createTrainingMetadataActions, createTrainingChromeActions, createPreviewGroupsActions, createExperimentalTrainingActions, createDeveloperModeChromeActions } from './actions/index.js';
 import './actions/trainingAssistantChat.js';
 import './actions/trainingAssistantConfig.js';
 import { setupTurbocoreToggle } from './actions/turbocoreToggle.js';
@@ -165,8 +165,6 @@ bindWindowActions({
   stopTensorBoardFromLogs,
 });
 
-// wizard renderer（updateConfigValue 是 window 箭头函数，运行时延迟取）
-const { renderWizard } = createWizardRenderer({ state, updateConfigValue: (k, v) => window.updateConfigValue(k, v), getFieldDefinition });
 // plugins renderer
 const {
   renderPlugins,
@@ -357,7 +355,7 @@ const _trainingDeps = {
 const { renderTraining, renderTrainingSummaryHTML } = createTrainingRenderer({ state, renderSlot, deps: _trainingDeps });
 
 // ===== actions 装配（Stage 3，逐步补充）=====
-const { applyLanguage, setLanguage, applyTheme, setColorTheme, toggleTheme, toggleStyleTheme, setAccentColor, initLauncherThemeSync } = createThemeActions({ state, t, renderView });
+const { applyLanguage, setLanguage, applyTheme, setColorTheme, toggleTheme, setStyleTheme, toggleStyleTheme, setAccentColor, initLauncherThemeSync } = createThemeActions({ state, t, renderView });
 // trainTabs：scanDataset 仍为 main.js 中后续声明的 window.scanDataset；用闭包 lambda 延迟取
 const { switchTrainTab, setBubbleClosedLoopHistoryFilter } = createTrainTabsActions({
   state,
@@ -399,7 +397,7 @@ bindWindowActions({
   },
 });
 // search
-const { setupTopbarSearch, jumpToConfigField } = createSearchActions({ state, UI_TABS, getSectionsForType, renderView });
+const { setupTopbarSearch, jumpToConfigField } = createSearchActions({ state, UI_TABS, getSectionsForType: id => getVisibleSections(id, true), renderView });
 bindWindowActions({ jumpToConfigField });
 // picker actions
 const {
@@ -624,6 +622,7 @@ for (const k of collectConditionalKeys()) CONDITIONAL_KEYS.add(k);
 const {
   isTruthyConfigFlag,
   enforceLycorisDoraSafety,
+  applyModelPaths,
   mergeConfigPatch,
   refreshFieldHighlights,
   syncConfigState,
@@ -797,6 +796,7 @@ bindWindowActions({ openGoalForecastTool, closeGoalForecastTool });
 
 // Anima 模型文件夹智能识别（safetensors 文件头 + 文件名 pattern 双重检测，自动填充模型路径字段）
 const { openAnimaFolderScanner, closeAnimaFolderScanner } = createAnimaFolderScanTool({
+  applyModelPaths,
   state,
   api,
   showToast,
@@ -840,15 +840,6 @@ const { openCopilotTool, closeCopilotTool } = createCopilotTool({
 });
 bindWindowActions({ openCopilotTool, closeCopilotTool });
 
-// wizard / plugins / tools actions
-// wizard.executeTraining 指向 main.js 中 window.executeTraining（后续 Stage 3.16 迁到 actions/training.js）
-const { wizardSet, wizardStartTraining } = createWizardActions({
-  state,
-  updateConfigValue,
-  renderView,
-  executeTraining: () => window.executeTraining?.(),
-});
-bindWindowActions({ wizardSet, wizardStartTraining });
 const {
   pluginToggleDevMode,
   pluginReloadAll,
@@ -913,8 +904,11 @@ const renderNavigator = createNavigatorRenderer({
   _persistTrainingGroupsCollapsed: () => _trainingChromeActions?.persistTrainingGroupsCollapsed(),
 });
 // settings renderer（updateLayoutWidth 是 window 箭头函数，不在依赖列表中）
-const renderSettings = createSettingsRenderer({ state, t, renderSlot, applyAndPersistLayout, renderView, applyTheme, setColorTheme, setAccentColor, showToast });
+const renderSettings = createSettingsRenderer({ state, t, api, setLanguage, setStyleTheme, renderSlot, applyAndPersistLayout, renderView, applyTheme, setColorTheme, setAccentColor, showToast });
+import { openWorkspace } from './features/trainerWorkspace.js';
+import './styles/trainer.css';
 _renderConfigImpl = createConfigPageRenderer({
+  openWorkspace: mode => openWorkspace({state,mergeConfigPatch,saveDraft,renderView},mode),
   state,
   TRAINING_TYPES: ALL_TRAINING_TYPES,
   escapeHtml,
@@ -946,7 +940,6 @@ _renderViewImpl = createAppViewRenderer({
   renderDataset,
   renderAbout,
   renderGuide,
-  renderWizard,
   renderPlugins,
   renderTurboCore,
   renderTraining,

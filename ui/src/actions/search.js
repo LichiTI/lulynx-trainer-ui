@@ -111,8 +111,11 @@ export function createSearchActions({ state, UI_TABS, getSectionsForType, render
     renderView('config');
 
     requestAnimationFrame(() => {
-      const fieldEl = document.querySelector('.config-group[data-field-key="' + fieldKey + '"]');
+      const fieldEl = document.querySelector('[data-field-key="' + fieldKey + '"]');
       if (fieldEl) {
+        for (let parent = fieldEl.parentElement; parent; parent = parent.parentElement) {
+          if (parent.tagName === 'DETAILS') parent.open = true;
+        }
         fieldEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
         fieldEl.classList.add('field-search-highlight');
         setTimeout(() =>fieldEl.classList.remove('field-search-highlight'), 2000);

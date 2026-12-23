@@ -218,61 +218,39 @@ export function createTrainingChromeActions({
     if (!allowButtonDrag && event.target?.closest?.('button')) return;
     const panel = event.currentTarget?.closest?.(selector);
     if (!panel) return;
-    event.preventDefault();
-
-    // 记录鼠标在面板内的偏移（相对于面板左上角）
+    if (!event.isPrimary || panel.classList.contains('is-dragging')) return;
+    const handle = event.currentTarget;
+    const { pointerId, clientX, clientY } = event;
     const rect = panel.getBoundingClientRect();
-    const offsetX = event.clientX - rect.left;
-    const offsetY = event.clientY - rect.top;
-    const margin = 12;
-    let hasMoved = false;
-
-    panel.classList.add('is-dragging');
-    // 切换为 left/top 定位，保持当前视觉位置不变
-    panel.style.right = 'auto';
-    panel.style.bottom = 'auto';
-    panel.style.left = `${rect.left}px`;
-    panel.style.top = `${rect.top}px`;
-
-    const clampPosition = (clientX, clientY) => {
-      const maxX = Math.max(margin, window.innerWidth - panel.offsetWidth - margin);
-      const maxY = Math.max(margin, window.innerHeight - panel.offsetHeight - margin);
-      return {
-        x: Math.min(Math.max(margin, clientX - offsetX), maxX),
-        y: Math.min(Math.max(margin, clientY - offsetY), maxY),
-      };
+    const original = panel.style.cssText;
+    let pos;
+    const move = e => {
+      if (e.pointerId !== pointerId) return;
+      const dx = e.clientX - clientX, dy = e.clientY - clientY;
+      if (!pos && Math.hypot(dx, dy) < 5) return;
+      panel.classList.add('is-dragging');
+      const x = Math.max(12, Math.min(innerWidth - rect.width - 12, rect.left + dx));
+      const y = Math.max(12, Math.min(innerHeight - rect.height - 12, rect.top + dy));
+      Object.assign(panel.style, {right:'auto', bottom:'auto', left:`${x}px`, top:`${y}px`});
+      pos = {x, y};
     };
-
-    const move = (moveEvent) => {
-      hasMoved = true;
-      const pos = clampPosition(moveEvent.clientX, moveEvent.clientY);
-      panel.style.left = `${pos.x}px`;
-      panel.style.top = `${pos.y}px`;
-    };
-
-    const stop = (upEvent) => {
-      const pos = clampPosition(upEvent.clientX, upEvent.clientY);
-      onPersist(pos);
+    const stop = e => {
+      if (e.pointerId !== pointerId) return;
+      handle.removeEventListener('pointermove', move);
+      for (const type of ['pointerup','pointercancel','lostpointercapture']) handle.removeEventListener(type, stop);
+      if (!pos) return;
+      if (e.type === 'pointerup') {
+        move(e);
+        const suppress = click => { click.preventDefault(); click.stopImmediatePropagation(); };
+        handle.addEventListener('click', suppress, {capture:true, once:true});
+        setTimeout(() => handle.removeEventListener('click', suppress, true), 100);
+        onPersist(pos);
+      } else panel.style.cssText = original;
       panel.classList.remove('is-dragging');
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', stop);
-      window.removeEventListener('pointercancel', stop);
-      // 如果发生了拖拽移动，阻止后续的 click 事件（避免误触展开/收起）
-      if (hasMoved) {
-        const suppressClick = (e) => {
-          e.stopPropagation();
-          e.preventDefault();
-          document.removeEventListener('click', suppressClick, true);
-        };
-        document.addEventListener('click', suppressClick, true);
-        // 兜底：100ms 后自动移除，防止意外阻塞其他点击
-        setTimeout(() => document.removeEventListener('click', suppressClick, true), 100);
-      }
     };
-
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', stop);
-    window.addEventListener('pointercancel', stop);
+    handle.setPointerCapture(pointerId);
+    handle.addEventListener('pointermove', move);
+    for (const type of ['pointerup','pointercancel','lostpointercapture']) handle.addEventListener(type, stop);
   }
 
   function startTrainingAdvisorDrag(event) {

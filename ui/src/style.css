@@ -5930,7 +5930,7 @@ body.compact-layout .config-group.row {
 .light-theme .btn-outline { border-color: var(--border); color: var(--text-main); }
 .light-theme .btn-outline:hover { background: rgba(0, 0, 0, 0.04); }
 .light-theme .btn-execute {
-  background: linear-gradient(135deg, var(--success), #15803d);
+  background: linear-gradient(135deg, var(--accent), var(--accent-dark));
   color: #fff;
 }
 .light-theme .btn-execute:hover { filter: brightness(1.08); }

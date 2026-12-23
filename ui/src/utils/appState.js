@@ -59,6 +59,7 @@ export function createInitialAppState({ createDefaultConfig }) {
     jsonPanelCollapsed: uiPreferences.jsonPanelCollapsed,
     lang: 'zh',
     theme: uiPreferences.theme,
+    uiTheme: uiPreferences.uiTheme,
     roundedUI: uiPreferences.roundedUI,
     verticalTabs: uiPreferences.verticalTabs,
     configWaterfall: localStorage.getItem('sd-rescripts:config-waterfall') === 'true',

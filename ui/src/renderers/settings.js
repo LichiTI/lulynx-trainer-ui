@@ -5,7 +5,18 @@
 
 import { $, $$, escapeHtml, _ico } from '../utils/dom.js';
 
-export function createSettingsRenderer({ state, t, renderSlot, applyAndPersistLayout, renderView, applyTheme, setColorTheme, setAccentColor, showToast }) {
+import { ALL_OPTIMIZERS, ALL_SCHEDULERS } from '../features/settingsOptions.js';
+
+function optionPanel(key,label,values) {
+  let saved = [];
+  try { const parsed = JSON.parse(localStorage.getItem('sd-rescripts:visible-'+key)); if (Array.isArray(parsed)) saved = parsed; } catch {}
+  const names = [...new Set([...values.map(v=>v?.value ?? v), ...saved].filter(v=>typeof v==='string' && v))];
+  return `<details class="option-visibility"><summary>${label} · ${names.length} 项</summary>
+    <p class="field-desc">只显示勾选项；不勾选时显示全部。保留当前值，不添加模型不支持的选项。</p>
+    <button class="btn btn-outline btn-sm" type="button" data-clear="${key}">清空筛选</button>
+    <div class="ws-multi" id="settings-${key}">${names.map(v=>`<label><input type="checkbox" value="${escapeHtml(v)}" ${saved.includes(v)?'checked':''}>${escapeHtml(v)}</label>`).join('')}</div></details>`;
+}
+export function createSettingsRenderer({ state, t, api, setLanguage, setStyleTheme, renderSlot, applyAndPersistLayout, renderView, applyTheme, setColorTheme, setAccentColor, showToast }) {
   return function(container) {
     const savedTbUrl = localStorage.getItem('sd-rescripts:tensorboard-url') || '';
 
@@ -21,6 +32,8 @@ export function createSettingsRenderer({ state, t, renderSlot, applyAndPersistLa
           <div class="section-content" style="display:block;">
             <div class="settings-row">
               <div>
+                <label for="settings-language">界面语言</label></div><select id="settings-language"><option value="zh">简体中文</option><option value="en">English</option></select></div>
+            <div class="settings-row"><div>
                 <label>${t('settings.theme', state.lang)}</label>
                 <p class="field-desc">配色方案：只控制颜色，不影响动效与组件表现。</p>
               </div>
@@ -136,12 +149,18 @@ export function createSettingsRenderer({ state, t, renderSlot, applyAndPersistLa
           <div class="section-content" style="display:block;">
             <div class="settings-row">
               <div>
-                <label>tensorboard_url</label>
-                <p class="field-desc">TensorBoard 地址，留空则使用默认端口 6006。</p>
+                <label>TensorBoard 地址</label>
+                <p class="field-desc">TensorBoard 地址，留空使用训练器管理的服务，填写后优先连接该地址。</p>
               </div>
               <input class="text-input" type="text" id="settings-tb-url" value="${escapeHtml(savedTbUrl)}" placeholder="http://127.0.0.1:6006" style="width:280px;">
             </div>
             <div class="settings-row">
+              <label for="tb-auto">进入日志页时自动启动 TensorBoard</label><input type="checkbox" id="tb-auto" ${localStorage.getItem('sd-rescripts:tb-auto') !== 'false'?'checked':''}>
+            </div>
+            ${optionPanel('optimizers','可见优化器',[...ALL_OPTIMIZERS,...(state.backendConfigOptions?.optimizers || [])])}
+            ${optionPanel('schedulers','可见学习率调度器',[...ALL_SCHEDULERS,...(state.backendConfigOptions?.schedulers || [])])}
+            <div class="settings-row">
+              <button class="btn btn-outline btn-sm" type="button" id="switch-legacy-ui-btn">切换到 Classic UI</button>
               <button class="btn btn-primary btn-sm" type="button" id="save-ui-settings-btn">保存训练 UI 设置</button>
             </div>
           </div>
@@ -151,14 +170,27 @@ export function createSettingsRenderer({ state, t, renderSlot, applyAndPersistLa
       </div>
     `;
 
+    $('#settings-language').value = state.lang === 'en' ? 'en' : 'zh';
+    $('#settings-language').onchange = e => setLanguage(e.target.value);
+    for (const button of container.querySelectorAll('[data-clear]')) button.onclick = () => {
+      for (const input of container.querySelectorAll(`#settings-${button.dataset.clear} input`)) input.checked = false;
+    };
+    $('#switch-legacy-ui-btn').onclick = async () => {
+      if (!confirm('切换到训练器内置的 Classic UI 并刷新页面？')) return;
+      try {
+        const response = await api.activateUiProfile('community:lulynx-trainer-classic-ui');
+        if (response.status === 'error' || response.success === false) throw Error(response.message || '切换失败');
+        location.reload();
+      } catch (error) { showToast(error.message); }
+    };
     $('#theme-select')?.addEventListener('change', (e) => {
       if (typeof setColorTheme === 'function') setColorTheme(e.target.value, e);
       else { state.theme = e.target.value; localStorage.setItem('theme', state.theme); applyTheme(); }
       // 切换配色后重渲设置页：让强调色色板的禁用状态/备注文案随主题联动
       // （薰衣草主题不受强调色影响，需变灰并提示）
-      setTimeout(() => renderView('settings'), 280);
+
     });
-    $('#ui-theme-select')?.addEventListener('change', (e) => { state.uiTheme = e.target.value; localStorage.setItem('sd-rescripts:ui-theme', state.uiTheme); applyTheme(); });
+    $('#ui-theme-select')?.addEventListener('change', (e) => { setStyleTheme(e.target.value, e); });
     $$('.accent-swatch')?.forEach((swatch) => {
       swatch.addEventListener('click', () => {
         const color = swatch.dataset.accent || 'default';
@@ -202,7 +234,14 @@ export function createSettingsRenderer({ state, t, renderSlot, applyAndPersistLa
       renderView('settings');
     });
     $('#save-ui-settings-btn')?.addEventListener('click', () => {
-      localStorage.setItem('sd-rescripts:tensorboard-url', $('#settings-tb-url')?.value?.trim() || '');
+      const address = $('#settings-tb-url').value.trim();
+      if (address && (!URL.canParse(address) || !['http:', 'https:'].includes(new URL(address).protocol))) return showToast('请输入有效的 HTTP 或 HTTPS 地址');
+      localStorage.setItem('sd-rescripts:tensorboard-url', address);
+      localStorage.setItem('sd-rescripts:tb-auto', String($('#tb-auto').checked));
+      for (const key of ['optimizers','schedulers']) {
+        const selected = [...container.querySelectorAll(`#settings-${key} input:checked`)].map(i=>i.value);
+        localStorage.setItem('sd-rescripts:visible-'+key, JSON.stringify(selected));
+      }
       showToast('训练 UI 设置已保存。');
     });
   };

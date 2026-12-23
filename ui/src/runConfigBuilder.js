@@ -53,7 +53,8 @@ function collectVisiblePayload(config, typeId, getSectionsForType, isFieldVisibl
   const payload = {};
   for (const section of getSectionsForType(typeId)) {
     for (const field of section.fields) {
-      if (field.type === 'ui_group') continue;
+      if (field.type === 'ui_group' || field.type === 'action') continue;
+      if (field.supplemental && !Object.hasOwn(config, field.key)) continue;
       if (field.type !== 'hidden' && !isFieldVisible(field, config)) continue;
       const value = config[field.key];
       if (field.type === 'boolean') {

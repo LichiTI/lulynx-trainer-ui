@@ -57,4 +57,6 @@ export const TRAINING_TYPES = [
   { id: 'aesthetic-scorer', group: '其他模型训练', label: '美学评分模型训练' },
 ];
 
+import { mergeTypes } from './trainerBridge.js';
+mergeTypes(TRAINING_TYPES);
 export const VISIBLE_TRAINING_TYPES = TRAINING_TYPES.filter((type) => !type.hidden);

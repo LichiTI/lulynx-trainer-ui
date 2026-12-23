@@ -1,5 +1,6 @@
 import { renderTaggerTemplate } from './taggerTemplate.js';
 
+import { mountHybrid } from './hybrid.js';
 export function createTaggerWorkflow({ state, api, $, _ico, escapeHtml, showToast }) {
   let taggerPollTimer = null;
   const PROMPT_OVERRIDE_KEY = 'lulynx-ui-tagger-prompt-overrides-v1';
@@ -139,6 +140,7 @@ export function createTaggerWorkflow({ state, api, $, _ico, escapeHtml, showToas
     if (sysEl) sysEl.focus();
   }
 
+  let generateHybrid;
   function renderTagger() {
     const content = $('#dataset-content');
     if (!content) return;
@@ -181,6 +183,11 @@ export function createTaggerWorkflow({ state, api, $, _ico, escapeHtml, showToas
       escapeHtml,
     });
     loadPromptOverrides();
+    // Some releases echo unknown methods in /health without a runnable worker.
+    if (!allInterrogators.some(m => m.kind === 'hybrid' || m.name === 'hybrid') && !state.interrogators?.hybrid_nl_preset) {
+      content.querySelector('#hybrid-source option[value="channel"]')?.remove();
+    }
+    generateHybrid = mountHybrid(content, promptOverrides);
     const llmPresetEl = $('#llm-preset');
     if (llmPresetEl) llmPresetEl.addEventListener('change', renderInlinePromptPreviews);
     const hybridFormatEl = $('#hybrid-output-format');
@@ -469,6 +476,7 @@ export function createTaggerWorkflow({ state, api, $, _ico, escapeHtml, showToas
   }
 
   async function runHybridTagger() {
+    if ($('#hybrid-source')?.value !== 'channel') return generateHybrid();
     const pathVal = $('#hybrid-tagger-path')?.value?.trim();
     if (!pathVal) {
       showToast('请先填写数据集路径。');
@@ -493,12 +501,12 @@ export function createTaggerWorkflow({ state, api, $, _ico, escapeHtml, showToas
       llm_fallback_channel_ids: getSelectedFallbackChannels('hybrid-fallback-channels').filter((id) => id !== channelId),
       llm_fallback_enabled: $('#hybrid-fallback-enabled')?.checked ?? true,
       llm_model: $('#hybrid-model')?.value?.trim() || '',
-      llm_temperature: parseFloat($('#hybrid-temperature')?.value) || 1.0,
+      llm_temperature: Number($('#hybrid-temperature')?.value ?? 1),
       llm_max_tokens: parseInt($('#hybrid-max-tokens')?.value, 10) || 1000,
-      llm_retries: parseInt($('#hybrid-retries')?.value, 10) || 1,
+      llm_retries: Number($('#hybrid-retries')?.value ?? 1),
       batch_output_action_on_conflict: $('#hybrid-conflict')?.value || 'ignore',
       batch_input_recursive: $('#hybrid-recursive')?.checked || false,
-      threshold: parseFloat($('#hybrid-threshold')?.value) || 0.5,
+      threshold: Number($('#hybrid-threshold')?.value ?? 0.5),
       exclude_tags: $('#hybrid-exclude')?.value || '',
       replace_underscore: $('#hybrid-underscore')?.checked ?? true,
       escape_tag: $('#hybrid-escape')?.checked ?? true,
@@ -509,6 +517,7 @@ export function createTaggerWorkflow({ state, api, $, _ico, escapeHtml, showToas
       const healthResp = await api.checkInterrogateHealth(params);
       const health = healthResp?.data || {};
       const healthMessage = formatTaggerHealthMessage(health);
+      if (health.method && health.method !== 'hybrid') throw Error('此后端没有原生混合通道，请改用本地或 Gemini 模式。');
       if (!health.ok) {
         throw new Error(healthMessage || '混合打标预检未通过。');
       }

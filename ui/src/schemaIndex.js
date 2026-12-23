@@ -87,6 +87,8 @@ const SECTIONS_MAP = {
   'aesthetic-scorer':       AESTHETIC_SCORER_SECTIONS,
 };
 
+import { mergeSections } from './trainerBridge.js';
+mergeSections(SECTIONS_MAP, ALL_TRAINING_TYPES);
 const TARGET_OPTIMIZER_TRAINING_TYPES = new Set(['sdxl-lora', 'anima-lora', 'anima-edit-model', 'newbie-lora']);
 const TRAINING_INTENT_SUPPORTED_TYPES = new Set([
   'sdxl-lora',
@@ -284,7 +286,11 @@ export function normalizeDraftValue(field, rawValue) {
   if (!field) return rawValue;
   if (field.type === 'ui_group') return '';
   if (field.key === 'prior_loss_weight' && (rawValue === '' || rawValue === null || rawValue === undefined)) return 1;
-  if (field.type === 'boolean') return Boolean(rawValue);
+  if (field.type === 'select') {
+    const match = field.options?.find?.(o => String(o?.value ?? o) === String(rawValue));
+    return match?.value ?? rawValue;
+  }
+  if (field.type === 'boolean') return !['false','0','off','no',''].includes(String(rawValue ?? '').toLowerCase());
   if (field.type === 'number' || field.type === 'slider') {
     if (rawValue === '' || rawValue === null || rawValue === undefined) return '';
     const p = Number(rawValue);

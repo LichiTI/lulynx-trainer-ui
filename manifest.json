@@ -1,6 +1,6 @@
 {
-  "id": "community:lora-scripts-ui-main",
-  "name": "LoRA ReScripts UI",
-  "version": "2.0.0",
-  "entry_file": "index.html"
+  "id": "community:lulynx-rescripts-ui",
+  "name": "lulynx-trainer-ui",
+  "version": "2.1.0",
+  "entry_file": "ui/dist/index.html"
 }

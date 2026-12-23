@@ -14,7 +14,6 @@ export function createAppViewRenderer({
   renderDataset,
   renderAbout,
   renderGuide,
-  renderWizard,
   renderPlugins,
   renderTurboCore,
   renderTraining,
@@ -28,7 +27,6 @@ export function createAppViewRenderer({
     dataset: renderDataset,
     about: renderAbout,
     guide: renderGuide,
-    wizard: renderWizard,
     plugins: renderPlugins,
     turbocore: renderTurboCore,
     training: renderTraining,
@@ -123,7 +121,6 @@ export function createAppViewRenderer({
 
     tl.to(container, {
       opacity: 0,
-      y: -ANIM_DEFAULTS.pageOffset,
       duration: ANIM_DEFAULTS.pageFadeOutDuration,
       ease: 'power2.in',
     })
@@ -131,8 +128,8 @@ export function createAppViewRenderer({
       safeRender(container, module);
     })
     .fromTo(container,
-      { opacity: 0, y: ANIM_DEFAULTS.pageOffset },
-      { opacity: 1, y: 0, duration: ANIM_DEFAULTS.pageFadeInDuration, ease: 'power2.out' }
+      { opacity: 0 },
+      { opacity: 1, duration: ANIM_DEFAULTS.pageFadeInDuration, ease: 'power2.out' }
     );
   }
 

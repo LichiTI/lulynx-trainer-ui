@@ -12,21 +12,22 @@ const webuiErrorState = {
   expanded: new Set(),
 };
 
-function _defaultTensorBoardUrl(statusPayload) {
-  if (statusPayload && statusPayload.url) return statusPayload.url;
-  const customTbUrl = localStorage.getItem('sd-rescripts:tensorboard-url')?.trim();
-  return customTbUrl || `http://${location.hostname}:6006`;
-}
-
-function _defaultLogdir(statusPayload) {
-  if (statusPayload && statusPayload.logdir) return statusPayload.logdir;
-  return localStorage.getItem('sd-rescripts:tensorboard-logdir')?.trim() || './logs';
+let tbRequest = 0;
+const customAddress = () => localStorage.getItem('sd-rescripts:tensorboard-url')?.trim();
+function logAddress(data) {
+  const url = new URL(customAddress() || data.url || `http://${location.hostname}:${data.port || 6006}`);
+  if (!['http:', 'https:'].includes(url.protocol)) throw Error('请在设置里填写 HTTP 或 HTTPS 地址');
+  return url.href;
 }
 
 export function renderLogs(container) {
-  const savedLogdir = localStorage.getItem('sd-rescripts:tensorboard-logdir')?.trim() || './logs';
-  const customTbUrl = localStorage.getItem('sd-rescripts:tensorboard-url')?.trim();
-  const tbUrl = customTbUrl || `http://${location.hostname}:6006`;
+  const key = 'sd-rescripts:tensorboard-logdir';
+  // 旧版会自动保存并不存在的 logs 或 ./logs。空目录才会触发后端自动发现。
+  let savedLogdir = localStorage.getItem(key)?.trim() || '';
+  if (/^(?:\.\/)?logs\/?$/i.test(savedLogdir.replaceAll('\\', '/'))) {
+    localStorage.removeItem(key);
+    savedLogdir = '';
+  }
   container.innerHTML = `
     <div class="form-container">
       <header class="section-title">
@@ -39,20 +40,19 @@ export function renderLogs(container) {
           <div id="tb-status" style="font-size:0.85rem;color:var(--text-muted);margin-bottom:10px;">正在读取状态...</div>
           <div class="settings-row" style="align-items:center;gap:10px;flex-wrap:wrap;">
             <label>日志目录</label>
-            <input class="text-input" type="text" id="tb-logdir" value="${savedLogdir}" placeholder="./logs" style="min-width:280px;">
+            <input class="text-input" type="text" id="tb-logdir" value="${escapeHtml(savedLogdir)}" placeholder="自动发现日志目录" style="min-width:280px;">
             <button class="btn btn-primary btn-sm" type="button" onclick="startTensorBoardFromLogs()">启动 / 连接</button>
             <button class="btn btn-outline btn-sm" type="button" onclick="stopTensorBoardFromLogs()">停止</button>
             <button class="btn btn-outline btn-sm" type="button" onclick="refreshTensorBoardStatus()">刷新状态</button>
-            <a class="btn btn-outline btn-sm" id="tb-open-link" href="${tbUrl}" target="_blank" rel="noopener">新窗口打开</a>
+            <a class="btn btn-outline btn-sm" id="tb-open-link" hidden target="_blank" rel="noopener">新窗口打开</a>
           </div>
         </div>
       </section>
       <section class="form-section" style="padding:0;overflow:hidden;">
-        <iframe id="tb-iframe" src="${tbUrl}" style="width:100%;height:calc(100vh - 340px);min-height:500px;border:none;border-radius:12px;background:var(--bg-panel);"
-          onload="var r=document.getElementById('tb-retry');if(r)r.style.display='none'"
-          onerror="var r=document.getElementById('tb-retry');if(r)r.style.display='block'"></iframe>
-        <div id="tb-retry" style="display:none;text-align:center;padding:40px;color:var(--text-dim);">
-          <p>TensorBoard 加载失败。可能尚未启动、端口被占用，或日志目录暂无事件文件。</p>
+        <iframe id="tb-iframe" hidden title="TensorBoard" style="width:100%;height:calc(100vh - 340px);min-height:500px;border:none;border-radius:12px;background:var(--bg-panel);"
+          ></iframe>
+        <div id="tb-retry" style="text-align:center;padding:40px;color:var(--text-dim);">
+          <p>服务就绪后将在这里显示训练曲线。</p>
           <button class="btn btn-outline btn-sm" type="button" onclick="refreshTensorBoardStatus(true)">重试连接</button>
         </div>
       </section>
@@ -76,10 +76,8 @@ export function renderLogs(container) {
       </section>
     </div>
   `;
-  refreshTensorBoardStatus().then((data) => {
-    if (data && data.available !== false && data.running !== true) {
-      startTensorBoardFromLogs();
-    }
+  refreshTensorBoardStatus().then(data => {
+    if (!customAddress() && data?.available && !data.running && data.logdir && localStorage.getItem('sd-rescripts:tb-auto') !== 'false') startTensorBoardFromLogs();
   });
   document.getElementById('webui-error-kind-filter')?.addEventListener('change', (event) => {
     webuiErrorState.kindFilter = event.target?.value || 'all';
@@ -242,55 +240,84 @@ export async function refreshWebuiErrorLogs(limit = 80) {
   return null;
 }
 
-export async function refreshTensorBoardStatus(reloadIframe = false) {
-  const statusEl = document.getElementById('tb-status');
-  const logdirInput = document.getElementById('tb-logdir');
-  const logdir = logdirInput?.value?.trim() || './logs';
+export async function refreshTensorBoardStatus(reload = false) {
+  const request = ++tbRequest;
+  const status = document.getElementById('tb-status');
+  if (!status) return;
+  const input = document.getElementById('tb-logdir');
+  const frame = document.getElementById('tb-iframe');
+  const link = document.getElementById('tb-open-link');
+  const retry = document.getElementById('tb-retry');
+  const current = () => request === tbRequest && status.isConnected;
+  function offline(message) {
+    status.textContent = message;
+    frame.hidden = link.hidden = true;
+    frame.removeAttribute('src');
+    retry.hidden = false;
+    retry.querySelector('p').textContent = message;
+  }
   try {
-    const resp = await api.getTensorBoardStatus(logdir);
-    const data = resp?.data || {};
-    const url = _defaultTensorBoardUrl(data);
-    const resolvedLogdir = _defaultLogdir(data);
-    if (logdirInput && resolvedLogdir && logdirInput.value !== resolvedLogdir) {
-      logdirInput.value = resolvedLogdir;
+    const external = Boolean(customAddress());
+    const dir = input.value.trim();
+    let data = {};
+    if (!external) {
+      try {
+        data = (await api.getTensorBoardStatus(dir)).data || {};
+      } catch (error) {
+        // 只回退已失效的历史路径，不覆盖用户刚输入的目录。
+        if (!current() || !dir || input.value.trim() !== dir ||
+            dir !== localStorage.getItem('sd-rescripts:tensorboard-logdir') ||
+            !/invalid logdir:.*path does not exist/i.test(error.message)) throw error;
+        localStorage.removeItem('sd-rescripts:tensorboard-logdir');
+        input.value = '';
+        data = (await api.getTensorBoardStatus()).data || {};
+      }
     }
-    localStorage.setItem('sd-rescripts:tensorboard-logdir', logdir);
-    const open = document.getElementById('tb-open-link');
-    if (open) open.href = url;
-    if (statusEl) {
-      const bits = [];
-      bits.push(data.running ? '✅ 运行中' : '⏸ 未运行');
-      if (data.available === false) bits.push('TensorBoard 包不可用');
-      if (data.has_events === false) bits.push('暂无事件文件');
-      if (data.logdir) bits.push('日志目录: ' + data.logdir);
-      if (data.reason) bits.push(data.reason);
-      statusEl.textContent = bits.join(' · ');
+    if (!current()) return;
+    if (data.logdir && !input.value) input.value = data.logdir;
+    if (!external && !data.running) {
+      offline(data.reason || (data.available === false ? '训练环境未安装 TensorBoard。' : !data.logdir && !input.value ? '未发现 TensorBoard 事件文件。请填写包含 events.out.tfevents 文件的训练日志目录。' : 'TensorBoard 未运行。请选择有效的日志目录，然后点击「启动 / 连接」。'));
+      return data;
     }
-    if (reloadIframe || data.running) {
-      const iframe = document.getElementById('tb-iframe');
-      if (iframe) iframe.src = url;
+    const address = logAddress(data);
+    status.textContent = '正在连接 TensorBoard…';
+    try {
+      await fetch(address,{mode:'no-cors',credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(5000)});
+    } catch {
+      throw Error(`无法连接 ${address}，请检查服务端口或在设置中指定可访问的地址。`);
     }
+    if (!current()) return;
+    retry.hidden = true;
+    frame.hidden = link.hidden = false;
+    link.href = address;
+    if (reload || frame.src !== address) frame.src = address;
+    status.textContent = `已连接 · ${address}${data.has_events === false ? ' · 暂无事件文件' : ''}`;
     return data;
   } catch (error) {
-    if (statusEl) statusEl.textContent = error.message || '无法获取 TensorBoard 状态';
+    if (current()) offline(error.message);
   }
-  return null;
 }
 
-export async function startTensorBoardFromLogs() {
-  const logdir = document.getElementById('tb-logdir')?.value?.trim() || './logs';
-  localStorage.setItem('sd-rescripts:tensorboard-logdir', logdir);
+async function changeTensorBoard(start) {
+  const status = document.getElementById('tb-status');
+  if (!status) return;
+  if (customAddress()) {
+    if (start) return refreshTensorBoardStatus(true);
+    return showToast('自定义地址的服务请在其所在环境停止。');
+  }
+  const dir = document.getElementById('tb-logdir').value.trim();
+  if (start && !dir) return showToast('请填写训练日志目录。');
+  const request = ++tbRequest;
+  status.textContent = start ? '正在启动 TensorBoard…' : '正在停止 TensorBoard…';
   try {
-    await api.startTensorBoard(logdir, 6006);
-  } finally {
+    const response = await (start ? api.startTensorBoard(dir,6006) : api.stopTensorBoard());
+    if (response.status === 'error') throw Error(response.message);
+    if (request !== tbRequest || !status.isConnected) return;
+    if (start) localStorage.setItem('sd-rescripts:tensorboard-logdir',dir);
     await refreshTensorBoardStatus(true);
+  } catch (error) {
+    if (request === tbRequest && status.isConnected) status.textContent = error.message;
   }
 }
-
-export async function stopTensorBoardFromLogs() {
-  try {
-    await api.stopTensorBoard();
-  } finally {
-    await refreshTensorBoardStatus(false);
-  }
-}
+export function startTensorBoardFromLogs() { return changeTensorBoard(true); }
+export function stopTensorBoardFromLogs() { return changeTensorBoard(false); }

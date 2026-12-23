@@ -1,0 +1,98 @@
+/* §5.7 / §6.1 — launcher globals-BsQzgS_g, leaving glass and clay alone. */
+:root[data-theme=dark][data-lx-theme=classic] {--bg-darker:#0b0f14;--bg-dark:#13171f;--bg-panel:#1c222d;--bg-card:#1c222d;--bg-input:#1a1f2e;--text-main:#e8ecf2;--text-dim:#a0aec0;--text-muted:#a0aec0;--border-focus:var(--accent);--border:rgba(255,255,255,.09)}
+:root.light-theme[data-lx-theme=classic] {--bg-darker:#f1f5f9;--bg-dark:#f1f5f9;--bg-panel:#fff;--bg-card:#fff;--bg-input:#fff;--text-main:#1e293b;--text-dim:#475569;--text-muted:#475569;--border-focus:var(--accent);--border:rgba(15,23,42,.08)}
+:root[data-lx-theme=classic]:not(.clay-theme) body {font-family:'Segoe UI','Microsoft YaHei UI',system-ui,sans-serif}
+:root[data-lx-theme=classic]:not(.clay-theme) .form-section {background:var(--bg-panel);border:1px solid var(--border);border-radius:12px;box-shadow:0 1px 2px rgba(15,23,42,.08);transform:none}
+:root[data-lx-theme=classic]:not(.clay-theme) .form-section .config-group:hover {transform:none;box-shadow:none}
+.form-container .form-section .field-desc {color:var(--text-dim);font-size:14px;line-height:1.6}
+.form-section :is(.text-input,select,.text-area) {border-color:color-mix(in srgb,var(--text-main) 20%,transparent);border-radius:8px}
+#dataset-content [hidden] {display:none!important}
+.tagger-modes {margin-bottom:16px}
+.tagger-modes button {border:1px solid var(--border);background:var(--bg-panel);color:var(--text-dim);font:inherit;cursor:pointer;padding:8px 16px;border-radius:8px}
+.tagger-modes button[aria-pressed=true] {border-color:var(--accent);color:var(--text-main);background:color-mix(in srgb,var(--accent) 12%,var(--bg-panel));font-weight:600}
+#hybrid-results {max-height:320px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;user-select:text}
+#hybrid-report {padding-top:12px;color:var(--text-dim)}
+/* §2.1, §3.6: keep the launch action primary, group configuration tools. */
+.trainer-heading,.trainer-workspace header,.ws-actions,.ws-multi {display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.trainer-heading,.trainer-workspace header {justify-content:space-between;gap:16px}
+.trainer-heading {padding-block:8px 16px;border-bottom:1px solid var(--border);margin-bottom:24px}
+.trainer-heading h2,.trainer-workspace h2 {font-size:20px;font-weight:600;line-height:1.4;margin:0;color:var(--text-main)}
+.trainer-heading small,.trainer-heading p,.trainer-workspace p {font-size:14px;line-height:1.5;color:var(--text-dim);margin:4px 0 0;overflow-wrap:anywhere}
+.trainer-heading small {margin-left:8px;font-weight:500}
+.trainer-heading button,.trainer-workspace button,.ws-multi label {display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border:1px solid var(--border);border-radius:8px;background:var(--bg-input);color:var(--text-main);font:inherit;font-size:14px;cursor:pointer;min-height:36px;overflow-wrap:anywhere}
+.trainer-heading button:hover,.trainer-workspace button:enabled:hover,.ws-multi label:has(:checked) {border-color:var(--border-focus)}
+.ws-multi input {width:16px;height:16px;accent-color:var(--accent)}
+.trainer-workspace {margin:auto;width:min(640px,94vw);max-height:86dvh;overflow:auto;background:var(--bg-panel);color:var(--text-main);border:1px solid var(--border);border-radius:16px;padding:24px;box-sizing:border-box}
+.trainer-workspace::backdrop {background:rgb(0 0 0 / 55%)}
+.trainer-workspace fieldset {border:1px solid var(--border);border-radius:12px;margin:16px 0;min-width:0;padding:16px}
+.trainer-workspace legend {font-weight:600;padding-inline:8px}
+.trainer-workspace .ws-history {margin:8px 0 16px}
+.trainer-workspace button:disabled {opacity:.55;cursor:not-allowed}
+.trainer-workspace [data-op=switch]:enabled {border-color:var(--accent);font-weight:600}
+.trainer-workspace select,.trainer-workspace pre {box-sizing:border-box;width:100%;background:var(--bg-input);color:var(--text-main);border:1px solid var(--border);padding:12px;border-radius:8px}
+.trainer-workspace pre {white-space:pre-wrap;overflow-wrap:anywhere;max-height:50dvh;overflow:auto}
+.trainer-workspace :focus-visible,.trainer-heading button:focus-visible,.form-section :is(input,textarea,select):focus-visible {outline:2px solid var(--border-focus);outline-offset:2px}
+.form-section .config-group {min-width:0;overflow-wrap:anywhere}
+.form-section .field-header-row label {line-height:1.5;min-width:0}
+.form-section .config-group :is(input,select,textarea) {max-width:100%}
+.form-section .config-group p {line-height:1.6}
+.compact-trainer-nav {display:none}
+@media(max-width:1100px){
+  body .json-panel {display:none!important}
+}
+@media(max-width:800px){
+  body #navigator {display:none!important}
+  body .sidebar {width:56px;min-width:56px;overflow-y:auto;overflow-x:hidden}
+  body .workspace .topbar {padding:8px;gap:8px;overflow-x:auto;justify-content:flex-start}
+  body .workspace .topbar>* {flex-shrink:0}
+  body .workspace .content-area, body .workspace .bottom-bar {padding:12px}
+  body .workspace .bottom-bar {flex-wrap:wrap;gap:8px}
+  body .workspace .bottom-bar>* {max-width:100%;min-width:0}
+  .compact-trainer-nav {display:grid;grid-template-columns:3fr 2fr;gap:8px;margin-bottom:12px}
+  .compact-trainer-nav select {width:100%;min-width:0;padding:8px;border:1px solid var(--border);border-radius:8px;background:var(--bg-input);color:var(--text-main)}
+  .workspace .form-container .form-section {padding:12px;max-width:100%}
+  .trainer-heading {gap:8px}
+  .trainer-workspace {padding:16px}
+  .form-container .form-section .section-content,body.compact-layout .form-container .form-section .section-content {grid-template-columns:minmax(0,1fr)}
+  .form-container .form-section .section-content>* {grid-column:1/-1;min-width:0}
+}
+
+/* Keep drag handles in viewport coordinates even after switching modules. */
+:is(.floating-advisor-head,.waterfall-mini-nav-head,.floating-advisor-mini,.waterfall-mini-nav-mini) {touch-action:none;user-select:none;cursor:grab}
+:is(.floating-training-advisor,.waterfall-mini-nav).is-dragging {transition:none!important;transform:none!important}
+:is(.floating-advisor-toggle,.waterfall-mini-nav-toggle) svg {transform:rotate(180deg)}
+@media(max-width:800px){.floating-training-advisor:not(.is-collapsed),.waterfall-mini-nav:not(.is-collapsed){max-height:42dvh;overflow:auto}}
+
+:root[data-theme=dark][data-lx-theme=classic]:not([data-lx-accent]) {--accent:#e6b950}
+:root.light-theme:not([data-lx-accent]) {--accent:#1275e2;--accent-dark:#0f5bb8}
+.sidebar .sidebar-footer {gap:8px;padding-top:8px}
+.sidebar button.theme-toggle {background:none;border:none;flex-shrink:0;padding:0}
+.sidebar button.theme-toggle:hover {background:var(--bg-hover);color:var(--accent)}
+.sidebar .nav-links {min-height:0;overflow-y:auto;scrollbar-width:thin}
+.option-visibility {padding-block:16px;border-top:1px solid var(--border)}
+.option-visibility summary {font-weight:600;cursor:pointer}
+.option-visibility .ws-multi {overflow:auto;max-height:240px;margin-block:12px}
+#tb-iframe[hidden],#tb-open-link[hidden],#tb-retry[hidden] {display:none!important}
+
+/* Keep unchecked controls distinct from white cards and show keyboard focus. */
+.lx-checkbox input:not(:checked):not(:disabled) + .lx-checkbox-box {
+  border:2px solid color-mix(in srgb,var(--text-main) 65%,var(--bg-panel));
+  background:color-mix(in srgb,var(--accent) 9%,var(--bg-panel));
+}
+.lx-checkbox:hover input:not(:disabled) + .lx-checkbox-box,
+.lx-checkbox input:focus-visible + .lx-checkbox-box {border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-ring)}
+.ws-multi input[type=checkbox]:not(:checked):enabled {outline:1px solid var(--text-dim);outline-offset:-1px;border-radius:3px}
+.form-section.config-panel > .section-header .collapsible-title {color:var(--accent);font-size:18px;font-weight:700}
+.form-section.config-panel > summary {cursor:pointer;list-style:none}
+.form-section.config-panel:not([open]) > summary {margin-bottom:0}
+.form-section.config-panel > summary:focus-visible {outline:2px solid var(--border-focus);outline-offset:-2px}
+.form-section.config-panel > .section-summary:empty {display:none}
+
+.pf-preview-toggle {margin-top:8px;white-space:normal;overflow-wrap:anywhere;text-align:left}
+.pf-preview-toggle[aria-expanded=true] {border-color:var(--accent)}
+.train-pf-thumbs {flex-wrap:wrap;align-items:center;max-height:360px;overflow:auto}
+.train-pf-thumbs button.train-pf-thumb {width:88px;height:88px;cursor:zoom-in;padding:0;color:var(--text-main)}
+.train-pf-thumbs button.train-pf-thumb:hover {border-color:var(--accent)}
+.pf-image-dialog {margin:auto;background:var(--bg-panel);border:1px solid var(--border);border-radius:12px;padding:12px;text-align:center;color:var(--text-main)}
+.pf-image-dialog::backdrop {background:rgb(0 0 0 / 70%)}
+.pf-image-dialog img {display:block;max-width:86vw;max-height:78vh;object-fit:contain;margin-bottom:8px}

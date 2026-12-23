@@ -1,3 +1,4 @@
+import { offerLocalPreview } from '../features/localDatasetPreview.js';
 // actions/sampleActions.js — 训练预览/数据集预览 actions
 //   openSampleLightbox / lightboxNav / closeSampleLightbox
 //   openOutputFolder
@@ -86,61 +87,87 @@ export function createSampleActions({ state, api, showToast, renderView, getSort
     }
   }
 
-  /** Toggle image thumbnail preview for a folder row */
-  async function toggleFolderPreview(idx, rowEl) {
-    var panel = document.getElementById('pf-thumbs-' + idx);
+  function toggleFolderPreview(idx, rowEl) {
+    const panel = document.getElementById('pf-thumbs-' + idx);
     if (!panel) return;
-    // Toggle visibility
-    if (panel.style.display !== 'none' && panel.dataset.loaded === 'true') {
-      panel.style.display = 'none';
-      return;
-    }
-    panel.style.display = 'flex';
-    if (panel.dataset.loaded === 'true') return;
-    // Load images
-    var folder = panel.dataset.folder;
-    if (!folder) return;
-    panel.innerHTML = '<span style="font-size:0.72rem;color:var(--text-muted);padding:8px;">加载中...</span>';
-    try {
-      var resp = await api.listDatasetImages(folder, 6);
-      var images = (resp && resp.data && resp.data.images) ? resp.data.images : [];
-      var total = (resp && resp.data) ? resp.data.total : 0;
-      if (images.length === 0) {
-        panel.innerHTML = '<span style="font-size:0.72rem;color:var(--text-muted);padding:8px;">无图片</span>';
-      } else {
-        panel.innerHTML = images.map(function(imgPath) {
-          var src = '/api/image_resize/file?path=' + encodeURIComponent(imgPath);
-          return '<div class="train-pf-thumb"><img src="' + src + '" loading="lazy"></div>';
-        }).join('')
-        + (total > images.length ? '<div class="train-pf-thumb train-pf-thumb-more" onclick="event.stopPropagation();loadMoreThumbs(' + idx + ',' + total + ')"data-idx="' + idx + '">+' + (total - images.length) + '</div>' : '');
-      }
-      // Update concept tag from first caption file
-      var firstTag = (resp && resp.data && resp.data.first_tag) ? resp.data.first_tag : '';
-      if (firstTag) {
-        var tagCell = document.getElementById('pf-tag-' + idx);
-        if (tagCell) tagCell.textContent = firstTag;
-      }
-      panel.dataset.loaded = 'true';
-    } catch(e) {
-      panel.innerHTML = '<span style="font-size:0.72rem;color:var(--danger);padding:8px;">加载失败</span>';
-    }
+    const show = panel.style.display === 'none';
+    panel.style.display = show ? 'flex' : 'none';
+    rowEl?.setAttribute('aria-expanded', String(show));
+    if (show && !panel.dataset.loaded) return loadMoreThumbs(idx, 6);
   }
 
-  /** Load all remaining thumbnails for a folder */
-  async function loadMoreThumbs(idx, total) {
-    var panel = document.getElementById('pf-thumbs-' + idx);
-    if (!panel) return;
-    var folder = panel.dataset.folder;
-    if (!folder) return;
+  function openDatasetImage(path, file) {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'pf-image-dialog';
+    const img = document.createElement('img');
+    img.alt = path.split(/[\\/]/).pop();
+    img.src = file ? URL.createObjectURL(file) : '/api/image_resize/file?max_size=1536&path=' + encodeURIComponent(path);
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.textContent = '关闭 · Esc';
+    close.className = 'btn btn-outline btn-sm';
+    dialog.append(img, close);
+    dialog.onclick = () => dialog.close();
+    dialog.onclose = () => { if (file) URL.revokeObjectURL(img.src); dialog.remove(); };
+    document.body.append(dialog);
+    dialog.showModal();
+  }
+
+  async function loadMoreThumbs(idx, limit) {
+    const panel = document.getElementById('pf-thumbs-' + idx);
+    if (!panel || panel.dataset.busy) return;
+    const folder = panel.dataset.folder;
+    if (!folder) { panel.textContent = '未找到目录，请重新预检。'; return; }
+    panel.dataset.busy = '1';
+    const more = panel.querySelector('.pf-more') || document.createElement('button');
+    more.type = 'button';
+    more.className = 'btn btn-outline btn-sm pf-more';
+    more.textContent = '加载中…';
+    more.disabled = true;
+    panel.append(more);
     try {
-      var resp = await api.listDatasetImages(folder, total);
-      var images = (resp && resp.data && resp.data.images) ? resp.data.images : [];
-      panel.innerHTML = images.map(function(imgPath) {
-        var src = '/api/image_resize/file?path=' + encodeURIComponent(imgPath);
-        return '<div class="train-pf-thumb"><img src="' + src + '" loading="lazy"></div>';
-      }).join('');
-    } catch(e) {
-      // silent
+      const response = await api.listDatasetImages(folder,limit);
+      if (!panel.isConnected) return;
+      const {images,total,first_tag} = response?.data || {};
+      if (!Array.isArray(images)) throw Error(response?.message || '读取目录失败');
+      const tag = document.getElementById('pf-tag-' + idx);
+      if (tag && first_tag) tag.textContent = first_tag;
+      const previous = new Map([...panel.querySelectorAll('[data-image]')].map(el=>[el.dataset.image,el]));
+      const tiles = images.map(path => {
+        if (previous.has(path)) return previous.get(path);
+        const tile = document.createElement('button');
+        tile.type = 'button';
+        tile.className = 'train-pf-thumb';
+        tile.title = tile.dataset.image = path;
+        const img = document.createElement('img');
+        img.loading = 'lazy';
+        img.alt = path.split(/[\\/]/).pop();
+        img.src = '/api/image_resize/file?max_size=240&path=' + encodeURIComponent(path);
+        img.onerror = () => {
+          if (tile.isConnected) offerLocalPreview(panel, openDatasetImage);
+          tile.textContent = '重试';
+          tile.onclick = () => { tile.replaceChildren(img); img.src = img.src; };
+        };
+        img.onload = () => { tile.onclick = () => openDatasetImage(path); };
+        tile.append(img);
+        return tile;
+      });
+      const local = panel.querySelector('.pf-local');
+      panel.replaceChildren(...(local ? [local] : []), ...tiles);
+      if (!images.length) panel.textContent = '目录中没有可预览的图片。';
+      if (total > images.length) {
+        more.textContent = `加载更多 · ${images.length}/${total}`;
+        more.onclick = () => loadMoreThumbs(idx, Math.min(total,images.length+24));
+        panel.append(more);
+      }
+      panel.dataset.loaded = 'true';
+    } catch (error) {
+      offerLocalPreview(panel, openDatasetImage);
+      more.textContent = `重试 · ${error.message}`;
+      more.onclick = () => loadMoreThumbs(idx, limit);
+    } finally {
+      more.disabled = false;
+      delete panel.dataset.busy;
     }
   }
 
@@ -148,8 +175,9 @@ export function createSampleActions({ state, api, showToast, renderView, getSort
     state.loading.preflight = true;
  if (state.activeModule === 'training') renderView('training');
     try {
-      var response = await api.runPreflight(buildRunConfig(state.config, state.activeTrainingType));
-      state.preflight = response.status === 'success' ? response.data : { can_start: false, errors: [response.message || 'Failed'], warnings: [], notes: [] };
+      const config = buildRunConfig(state.config, state.activeTrainingType);
+      var response = await api.runPreflight(config);
+      state.preflight = response.status === 'success' ? {...response.data, previewRoot: config.train_data_dir} : { can_start: false, errors: [response.message || 'Failed'], warnings: [], notes: [] };
     } catch(e){
       state.preflight = { can_start: false, errors: [e.message || 'Failed'], warnings: [], notes: [] };
     } finally {

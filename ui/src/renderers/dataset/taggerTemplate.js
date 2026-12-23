@@ -179,7 +179,7 @@ export function renderTaggerTemplate({ models, defaultModel, llmModels, presets,
     <!-- 混合打标器（WD14/CL tag + LLM NL） -->
     <section class="form-section">
       <header class="section-header"><h3>混合打标器（触发词 + Tag + NL）</h3></header>
-      <div class="section-summary">先用 WD14 / CL 本地模型打出 booru tag，再用 LLM 视觉模型生成自然语言描述（NL），最后合并为「触发词, tag1, tag2, ... 分隔符 NL 描述」写入同名 .txt。LLM 部分走下方通道配置，会消耗 API 额度。</div>
+      <div class="section-summary">先用 WD 提取标签，再拼接已有描述或由 Gemini 生成的描述。先预览，确认后备份并写入；只有使用在线模型时才消耗 API 额度。</div>
       <div class="section-content tool-fields">
         <div class="config-group" style="grid-column:1/-1;">
           <label>数据集路径</label>
@@ -207,6 +207,12 @@ export function renderTaggerTemplate({ models, defaultModel, llmModels, presets,
           <p class="field-desc">tag 部分与 NL 描述之间的分隔符。</p>
           <input class="text-input" type="text" id="hybrid-separator" value=", ">
         </div>
+        <div class="config-group">
+          <label>自然语言来源</label>
+          <select id="hybrid-source"><option value="existing">已有描述 + WD 标签（本地）</option><option value="gemini">Gemini 看图生成 + WD 标签</option><option value="channel">旧版原生混合通道（需后端支持）</option></select>
+          <p class="field-desc">本地模式请选「覆盖」以将原描述作为 NL。已有 JSON 或来源不一致的文件只检查，不自动覆盖。</p>
+        </div>
+        <div class="config-group"><label>Gemini API Key（不保存）</label><input id="hybrid-api-key" class="text-input" type="password" autocomplete="off"></div>
         <div class="config-group">
           <label>NL 主通道（LLM）</label>
           <select id="hybrid-channel">${channelOptions}</select>
@@ -286,8 +292,12 @@ export function renderTaggerTemplate({ models, defaultModel, llmModels, presets,
       </div>
       <div class="tool-actions">
         <button class="btn btn-primary btn-sm" type="button" id="btn-run-hybrid-tagger" onclick="runHybridTagger()">混合打标开始</button>
+        <button type="button" class="btn btn-outline" id="hybrid-check">检查标签</button>
+        <button type="button" class="btn btn-outline" id="hybrid-stop" hidden>停止</button>
+        <button type="button" class="btn btn-outline" id="hybrid-commit" hidden>写入</button>
         <span id="hybrid-tagger-status-hint" style="margin-left:12px;font-size:0.85rem;color:var(--text-dim);"></span>
       </div>
+      <p id="hybrid-report" role="status"></p><pre id="hybrid-results"></pre>
     </section>
   `;
 }

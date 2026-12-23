@@ -7,6 +7,9 @@ import {
 } from './apiTransport.js';
 
 export const api = {
+  recordTrainingProjectRun(body) {
+    return postJson('/api/training_projects/run', body);
+  },
   getGraphicCards() {
     return request('/api/graphic_cards');
   },

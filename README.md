@@ -1,8 +1,10 @@
-# lulynx-trainer-ui UI V2.0.0
+# lulynx-trainer-ui UI V2.1.0
 
-这是 SD-reScripts 的**新前端**，对应目录为 `plugin/lora-scripts-ui-main/ui/`。
-仅适配重置版秋叶丹炉：https://github.com/WhitecrowAurora/lora-rescripts 请自行下载
-本文档中的“新前端”专指 `plugin/lora-scripts-ui-main/ui/`；除此之外，项目当前默认自带的界面可视为“旧前端 / 经典 UI”。
+适配最新版训练器，优化使用体验。
+
+这是 SD-reScripts 的**新前端**，对应目录为 `plugin/lulynx-trainer-ui/ui/`。
+在 Lulynx Trainer 中安装时，将 `manifest.json`、`plugin_manifest.json` 和 `ui/dist/` 一起放入 `plugin/lulynx-trainer-ui/`。刷新启动器插件列表，在「前端界面插件」中选择 **lulynx-trainer-ui**。不要沿用旧版 ID，启动器会将其合并至 Classic。
+本文档中的“新前端”专指 `plugin/lulynx-trainer-ui/ui/`；除此之外，项目当前默认自带的界面可视为“旧前端 / 经典 UI”。
 
 推荐使用方式：**通过重置版秋叶丹炉的启动器启动**。
 
@@ -19,7 +21,7 @@
 
 ```json
 {
-  "active_ui_profile": "community:lora-scripts-ui-main"
+  "active_ui_profile": "community:lulynx-rescripts-ui"
 }
 ```
 
@@ -28,7 +30,7 @@
 ## 目录结构
 
 ```text
-plugin/lora-scripts-ui-main/
+plugin/lulynx-trainer-ui/
 └── ui/
     ├── src/
     │   ├── main.js
@@ -62,7 +64,7 @@ assets/ui_state/saved_configs/
 
 ## 与旧前端的关系
 
-- **新前端**：`plugin/lora-scripts-ui-main/ui/`
+- **新前端**：`plugin/lulynx-trainer-ui/ui/`
 - **旧前端 / 经典 UI**：项目原本内置的默认前端
 
 当前新前端内部已经提供：
@@ -93,10 +95,10 @@ assets/ui_state/saved_configs/
 1. `assets/config.json` 中是否为：
 
 ```json
-"active_ui_profile": "community:lora-scripts-ui-main"
+"active_ui_profile": "community:lulynx-rescripts-ui"
 ```
 
-2. 后端是否还能识别 `plugin/lora-scripts-ui-main/ui/index.html`
+2. 后端是否还能识别 `plugin/lulynx-trainer-ui/ui/dist/index.html`
 3. `mikazuki/utils/frontend_profiles.py` 是否保留了对以下目录的识别：
    - `plugin_dir / "ui" / "dist"`
    - `plugin_dir / "ui"`
@@ -114,7 +116,7 @@ assets/ui_state/saved_configs/
 ### 启动开发模式
 
 ```bash
-cd plugin/lora-scripts-ui-main/ui
+cd plugin/lulynx-trainer-ui/ui
 npm install
 npm run dev
 ```
@@ -145,7 +147,7 @@ npm run build
 输出目录：
 
 ```text
-plugin/lora-scripts-ui-main/ui/dist/
+plugin/lulynx-trainer-ui/ui/dist/
 ```
 
 ### 注意

@@ -351,6 +351,8 @@ export function createSavedConfigsActions({
       showToast(targetType.disabledReason || '该训练类型暂未开放。');
       return false;
     }
+    state.boundVersion = null;
+    state.activeTab = 'model';
     state.activeTrainingType = typeId;
     localStorage.setItem('sd-rescripts:training-type', typeId);
     // Update global training type for model arch detection

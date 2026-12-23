@@ -1,3 +1,4 @@
+import { organizeSections } from './sectionPresentation.js';
 import { resolveTabLabel } from '../schemaFieldI18n.js';
 
 export function createConfigShellRenderer({
@@ -9,38 +10,21 @@ export function createConfigShellRenderer({
   renderSection,
   escapeHtml,
 }) {
-  function visibleSectionPredicate(section) {
-    if (section.expert && !state.config.performance_expert_mode) return false;
-    return section.fields.some((field) => field.type !== 'hidden' && isFieldVisible(field, state.config));
-  }
-
   function getVisibleSections(trainingType, waterfall) {
-    if (!waterfall) {
-      return getSectionsForTab(state.activeTab, trainingType).filter(visibleSectionPredicate);
-    }
-
-    const tabKeyToLabel = {};
-    for (const tab of UI_TABS) {
-      tabKeyToLabel[tab.key] = resolveTabLabel(tab, state.lang);
-    }
-
-    const allSections = [];
-    const availableTabKeys = getAvailableTabs(trainingType, state.config).map((tab) => tab.key);
-    for (const tabKey of availableTabKeys) {
-      const tabSections = getSectionsForTab(tabKey, trainingType);
-      for (const section of tabSections) {
-        allSections.push({
-          ...section,
-          _tabKey: tabKey,
-          _tabLabel: tabKeyToLabel[tabKey] || tabKey,
-        });
+    const expert = !!state.config.performance_expert_mode;
+    const input = [];
+    for (const tab of getAvailableTabs(trainingType, state.config)) {
+      for (const section of getSectionsForTab(tab.key, trainingType)) {
+        if (section.expert && !expert) continue;
+        const fields = section.fields.filter(f => f.type !== 'hidden' && isFieldVisible(f, state.config));
+        input.push({...section,fields,tab:tab.key,_tabKey:tab.key,_tabLabel:resolveTabLabel(tab,state.lang)});
       }
     }
-    return allSections.filter(visibleSectionPredicate);
+    const sections = organizeSections(input, expert);
+    return waterfall ? sections : sections.filter(s=>s.tab===state.activeTab);
   }
 
-  function renderSections(trainingType, waterfall) {
-    const visibleSections = getVisibleSections(trainingType, waterfall);
+  function renderSections(trainingType, waterfall, visibleSections = getVisibleSections(trainingType, waterfall)) {
     let lastRenderedTab = '';
     return visibleSections.map((section) => {
       if (!waterfall) return renderSection(section);

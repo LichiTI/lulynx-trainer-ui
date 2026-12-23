@@ -28,19 +28,19 @@ const COMPONENT_META = {
 
 const COMP_ORDER = ['dit_model', 'vae', 'qwen3', 'llm_adapter', 't5_tokenizer'];
 
-export function createAnimaFolderScanTool({ state: _state, api, showToast }) {
-  // ── 选中值（每组件 key → 路径字符串）──
-  let _selections = {};
+export function createAnimaFolderScanTool({ state, api, showToast, applyModelPaths }) {
+  let scanId = 0;
 
   function closeAnimaFolderScanner() {
     const modal = document.querySelector('.anima-scan-modal');
     if (modal) modal.remove();
-    _selections = {};
+    scanId++;
   }
 
   async function openAnimaFolderScanner() {
     closeAnimaFolderScanner();
-    _selections = {};
+    const id = scanId;
+    const config = state.config;
 
     // 1. 先用原生 folder picker 让用户选文件夹
     let folderPath = null;
@@ -50,7 +50,7 @@ export function createAnimaFolderScanTool({ state: _state, api, showToast }) {
     } catch (_e) {
       // pickFile 被用户取消或不可用时直接返回
     }
-    if (!folderPath) return;
+    if (!folderPath || id !== scanId || state.config !== config) return;
 
     // 2. 显示扫描中 loading 弹窗
     const body = document.createElement('div');
@@ -70,6 +70,7 @@ export function createAnimaFolderScanTool({ state: _state, api, showToast }) {
       return;
     }
 
+    if (id !== scanId || !body.isConnected) return;
     if (!scanResult || scanResult.error) {
       const statusEl = body.querySelector('[data-scan-status]');
       if (statusEl) statusEl.innerHTML = errLine(scanResult?.error || '扫描失败');
@@ -91,96 +92,28 @@ export function createAnimaFolderScanTool({ state: _state, api, showToast }) {
       return;
     }
 
-    if (!needsConflict) {
-      // 所有候选均可自动选择，直接写回并给提示
-      body.remove();
-      _applyAutoSelections(components, showToast);
-      return;
-    }
-
-    // 5. 有冲突 → 更新弹窗为冲突解决器
-    body.innerHTML = renderConflictShell(folderPath, components);
-    body.addEventListener('click', (e) => { if (e.target === body) closeAnimaFolderScanner(); });
-
-    // 初始化选中状态（自动选中优先预置）
-    COMP_ORDER.forEach((compKey) => {
-      const comp = components[compKey];
-      if (comp?.auto_selected) {
-        _selections[compKey] = comp.auto_selected;
-        // 预置 radio
-        const radio = body.querySelector(`input[name="${compKey}"][value="${CSS.escape(comp.auto_selected)}"]`);
-        if (radio) radio.checked = true;
-      }
-    });
-
-    _bindConflictControls(body, components);
-  }
-
-  function _applyAutoSelections(components, toast) {
-    let filled = 0;
-    COMP_ORDER.forEach((compKey) => {
-      const comp = components[compKey];
-      const meta = COMPONENT_META[compKey];
-      if (!comp?.auto_selected || !meta) return;
-      if (typeof window.updateConfigValue === 'function') {
-        window.updateConfigValue(meta.field, comp.auto_selected);
-        filled++;
-      }
-    });
-    if (filled > 0) {
-      toast(`已自动填充 ${filled} 个模型路径。`);
-    } else {
-      toast('未能写回任何路径（updateConfigValue 不可用）。');
-    }
-  }
-
-  function _bindConflictControls(root, components) {
-    const closeBtn = root.querySelector('[data-scan-close]');
-    if (closeBtn) closeBtn.onclick = closeAnimaFolderScanner;
-
-    const applyBtn = root.querySelector('[data-scan-apply]');
-    if (applyBtn) {
-      applyBtn.onclick = () => {
-        // 收集当前 radio / select 选中值
-        COMP_ORDER.forEach((compKey) => {
-          const comp = components[compKey];
-          if (!comp?.found) return;
-
-          // 如果已经有 auto_selected，优先使用它（即使没有显示在冲突解决器中）
-          if (comp.auto_selected && !_selections[compKey]) {
-            _selections[compKey] = comp.auto_selected;
-          }
-
-          const radios = root.querySelectorAll(`input[name="${compKey}"]`);
-          for (const r of radios) {
-            if (r.checked) { _selections[compKey] = r.value; break; }
-          }
-        });
-
-        // 写回
-        let filled = 0;
-        COMP_ORDER.forEach((compKey) => {
-          const meta = COMPONENT_META[compKey];
-          const chosen = _selections[compKey];
-          if (!chosen || !meta) return;
-          if (typeof window.updateConfigValue === 'function') {
-            window.updateConfigValue(meta.field, chosen);
-            filled++;
-          }
-        });
-
+    function applySelection() {
+      if (id !== scanId || !body.isConnected) return;
+      if (state.config !== config) {
         closeAnimaFolderScanner();
-        if (filled > 0) {
-          showToast(`已填充 ${filled} 个模型路径。`);
-        } else {
-          showToast('未选择任何路径。');
-        }
-      };
+        showToast('训练配置已切换，请重新识别。');
+        return;
+      }
+      const paths = {};
+      for (const key of COMP_ORDER) {
+        const component = components[key];
+        if (!component?.found) continue;
+        const selected = body.querySelector(`input[name="${key}"]:checked`)?.value || component.auto_selected;
+        if (selected) paths[COMPONENT_META[key].field] = selected;
+      }
+      const count = applyModelPaths(paths);
+      closeAnimaFolderScanner();
+      showToast(count ? `已写入 ${count} 个模型路径。` : '当前训练配置没有可写入的模型路径。');
     }
-
-    // 跳过按钮
-    const skipBtn = root.querySelector('[data-scan-skip]');
-    if (skipBtn) skipBtn.onclick = closeAnimaFolderScanner;
+    if (!needsConflict) return applySelection();
+    body.innerHTML = renderConflictShell(folderPath, components);
+    body.querySelector('[data-scan-apply]').onclick = applySelection;
+    for (const btn of body.querySelectorAll('[data-scan-close], [data-scan-skip]')) btn.onclick = closeAnimaFolderScanner;
   }
 
   return { openAnimaFolderScanner, closeAnimaFolderScanner };

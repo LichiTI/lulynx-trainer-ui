@@ -447,6 +447,7 @@ export function createTrainingActions({
 
       state._pendingTrainingMetadata = launchMetadata;
       state.activeTrainingTaskId = '';
+      const version = state.boundVersion;
       const response = labLaunchApi ? await labLaunchApi(runConfig) : await api.runTraining(runConfig);
       if (response.status !== 'success') {
         state._pendingTrainingMetadata = null;
@@ -463,6 +464,12 @@ export function createTrainingActions({
       showToast(state.lastMessage);
       resetTrainingMetrics();
       const responseTaskId = responseData.task_id || responseData.id || responseData.run_id || '';
+      if (version && responseTaskId) {
+        api.recordTrainingProjectRun({...version, run_id:responseData.run_id || responseTaskId}).then(result => {
+          if (result.data?.revision) version.revision = result.data.revision;
+          else showToast(result.message || 'Project link unavailable');
+        }).catch(error => showToast(error.message));
+      }
       if (responseData.execution_profile_id) {
         launchMetadata.execution_profile_id = responseData.execution_profile_id;
       }

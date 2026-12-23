@@ -444,7 +444,17 @@ export function createPreflightRenderer({ state, deps }) {
       if (ds.alpha_capable_image_count > 0) html += _pfTag('含透明通道', ds.alpha_capable_image_count);
       if (ds.broken_image_count > 0) html += _pfTag('损坏图片', ds.broken_image_count, 'err');
       if (ds.images_without_caption_count > 0) html +=_pfTag('缺少标注', ds.images_without_caption_count, 'warn');
-      html += '</div></div>';
+      html += '</div>';
+      const paths = new Set((Array.isArray(ds.folders) ? ds.folders : []).map(f => f?.path).filter(Boolean));
+      if (!paths.size) paths.add(ds.train_data_dir || ds.dataset_path || pf.previewRoot || state.config.train_data_dir);
+      let index = 0;
+      for (const path of paths) {
+        if (!path) continue;
+        const id = `report-${index++}`;
+        html += `<button type="button" class="btn btn-outline btn-sm pf-preview-toggle" aria-expanded="false" aria-controls="pf-thumbs-${id}" onclick="toggleFolderPreview('${id}',this)">查看缩略图 · ${escapeHtml(path)}</button>
+          <div id="pf-thumbs-${id}" class="train-pf-thumbs" data-folder="${escapeHtml(path)}" style="display:none" aria-live="polite"></div>`;
+      }
+      html += '</div>';
     }
 
     // 依赖检测
@@ -574,10 +584,10 @@ export function createPreflightRenderer({ state, deps }) {
       + '<div class="train-pf-table-hdr"><span class="train-pf-card-hdr"><span>\u6587\u4ef6\u5939\u7ed3\u6784</span></span></div>'
       + '<div class="train-pf-table-head"><div>\u8def\u5f84</div><div>\u6982\u5ff5\u6807\u7b7e</div><div style="text-align:right;">Repeats</div><div style="text-align:right;">\u56fe\u7247\u6570</div></div>';
     tableHtml += folders.map(function(f, idx) {
-      var rawTag = f.first_tag || f.caption_preview || f.name.replace(/^\d+_/, '');
+      var rawTag = f.first_tag || f.caption_preview || String(f.name || '').replace(/^\d+_/, '');
       var tag = String(rawTag || '').split(',')[0].split('\n')[0].trim();
       var repeats = f.repeats || 0;
-      var fPath = f.path || '';
+      var fPath = f.path || [state.config.train_data_dir, f.name].filter(Boolean).join('/');
       return '<div class="train-pf-table-row" style="cursor:pointer;" onclick="toggleFolderPreview(' + idx + ',this)">'
         + '<div class="train-pf-folder-name">' + _ico('folder', 14) + ' ' + escapeHtml(f.name) + '</div>'
         + '<div class="train-pf-tag" id="pf-tag-' + idx + '">' + escapeHtml(tag) + '</div>'
